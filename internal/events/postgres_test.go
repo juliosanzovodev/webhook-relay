@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/juliosanzovodev/webhook-relay/internal/migrations"
 )
 
 func TestPostgresStoreIntegration(t *testing.T) {
@@ -27,6 +28,9 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	if err := migrations.Run(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +93,9 @@ func TestInvalidJSONNumberReturnsBadRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	if err := migrations.Run(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	handler := NewHandler(PostgresStore{Pool: pool}, "test-token")
 	request := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(`{"id":"evt_invalid_number","type":"pedido.criado","data":{"n":1e1000000}}`))
 	request.Header.Set("Authorization", "Bearer test-token")

@@ -45,7 +45,7 @@ printf 'API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
 docker compose up -d --build api
 ```
 
-O arquivo `.env` contém o token local e está no `.gitignore`. O PostgreSQL cria a tabela inicial ao criar o volume pela primeira vez.
+O arquivo `.env` contém o token local e está no `.gitignore`. A API aplica migrações versionadas ao iniciar, tanto em um banco novo quanto no volume já criado anteriormente.
 
 ## Publique e consulte um evento
 
@@ -122,7 +122,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 
 - [x] **Fundação inicial:** estrutura do projeto, Docker Compose, esquema inicial e documentação de execução.
 - [x] **Eventos:** publicação e consulta com validação, token local e proteção contra publicação duplicada.
-- [ ] **Evolução do banco:** migrações versionadas para futuras alterações do esquema.
+- [x] **Evolução do banco:** migrações versionadas aplicadas na inicialização.
 - [ ] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
 - [ ] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
 - [ ] **Segurança:** assinatura HMAC, gestão de segredos e restrições para URLs de destino.
