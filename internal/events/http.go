@@ -66,7 +66,7 @@ func Register(mux *http.ServeMux, store Store, token string) {
 			httpapi.WriteError(w, 400, "request must contain one JSON event")
 			return
 		}
-		if !validID.MatchString(input.ID) || !validType.MatchString(input.Type) || !validData(input.Data) {
+		if !validID.MatchString(input.ID) || !ValidType(input.Type) || !validData(input.Data) {
 			httpapi.WriteError(w, 400, "id, type or data is invalid")
 			return
 		}
@@ -118,6 +118,8 @@ func Register(mux *http.ServeMux, store Store, token string) {
 		httpapi.WriteJSON(w, 200, event)
 	})
 }
+
+func ValidType(value string) bool { return validType.MatchString(value) }
 
 func validData(data json.RawMessage) bool {
 	var value map[string]json.RawMessage

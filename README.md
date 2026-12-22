@@ -8,7 +8,7 @@
 
 **Webhook Relay** é um projeto de plataforma para distribuição confiável de webhooks. A ideia é receber eventos de uma aplicação, armazená-los e entregá-los aos endpoints inscritos, com tentativas automáticas, histórico e ferramentas para investigar falhas.
 
-> **Estado atual:** a API já publica e consulta eventos no PostgreSQL. Cadastro de destinos, worker de entregas e painel ainda não foram implementados.
+> **Estado atual:** a API publica e consulta eventos e permite cadastrar destinos com inscrições por tipo. O worker de entregas e o painel ainda não foram implementados.
 
 ## Prévia do fluxo
 
@@ -100,6 +100,21 @@ Authorization: Bearer <token>
 
 O campo `data` precisa ser um objeto JSON. Os campos `id` e `type` são obrigatórios. A entrega aos destinos ainda não existe; quando for implementada, incluirá o identificador estável do evento para permitir que o consumidor trate duplicações.
 
+## Cadastre um destino
+
+Use o mesmo token da API para cadastrar uma URL HTTPS e os tipos de evento que ela deverá receber:
+
+```bash
+curl -i http://127.0.0.1:8080/endpoints \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/webhooks","event_types":["pedido.criado","pedido.cancelado"]}'
+```
+
+A resposta `201 Created` contém o ID do destino. Consulte todos com `GET /endpoints` ou um destino com `GET /endpoints/{id}`. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
+
+O cadastro **não envia requisições**. A proteção contra endereços internos e mudanças de DNS deverá ser feita na etapa de entrega, antes de cada conexão.
+
 ## Princípios de entrega
 
 - **Pelo menos uma vez:** novas tentativas podem produzir entregas repetidas. O consumidor deve processar o ID do evento de forma idempotente.
@@ -111,8 +126,8 @@ O campo `data` precisa ser um objeto JSON. Os campos `id` e `type` são obrigat�
 
 | Componente | Responsabilidade |
 | --- | --- |
-| API em Go | Receber e consultar eventos; futuramente, gerenciar endpoints e entregas |
-| PostgreSQL | Guardar eventos; futuramente, inscrições, entregas e tentativas |
+| API em Go | Receber e consultar eventos; cadastrar e consultar destinos |
+| PostgreSQL | Guardar eventos, destinos e inscrições; futuramente, entregas e tentativas |
 | Worker em Go | Buscar entregas pendentes, enviar requisições e reagendar falhas |
 | Painel web | Consultar histórico, investigar erros e solicitar reenvios |
 
@@ -123,7 +138,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 - [x] **Fundação inicial:** estrutura do projeto, Docker Compose, esquema inicial e documentação de execução.
 - [x] **Eventos:** publicação e consulta com validação, token local e proteção contra publicação duplicada.
 - [x] **Evolução do banco:** migrações versionadas aplicadas na inicialização.
-- [ ] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
+- [x] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
 - [ ] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
 - [ ] **Segurança:** assinatura HMAC, gestão de segredos e restrições para URLs de destino.
 - [ ] **Operação:** consulta de entregas, reenvio manual, logs e métricas.
@@ -132,7 +147,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 
 ## Acompanhe o desenvolvimento
 
-O primeiro marco funcional, **publicar e consultar eventos persistidos no PostgreSQL**, já está implementado. O próximo passo é cadastrar destinos e suas inscrições; depois virá a entrega HTTP.
+Publicação de eventos e cadastro de destinos já estão implementados. O próximo passo é criar o worker que realiza as entregas HTTP.
 
 Ideias, relatos de casos de uso e contribuições são bem-vindos por meio das [issues](https://github.com/juliosanzovodev/webhook-relay/issues).
 
