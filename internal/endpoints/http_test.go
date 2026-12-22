@@ -26,11 +26,36 @@ func (s *memoryStore) Create(_ context.Context, url string, types []string) (End
 	return endpoint, nil
 }
 
-func (s *memoryStore) List(context.Context) ([]Endpoint, error) {
+func (s *memoryStore) List(_ context.Context, limit, offset int) ([]Endpoint, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
-	return s.endpoints, nil
+	if offset >= len(s.endpoints) {
+		return []Endpoint{}, nil
+	}
+	end := offset + limit
+	if end > len(s.endpoints) {
+		end = len(s.endpoints)
+	}
+	return s.endpoints[offset:end], nil
+}
+
+func TestListPagination(t *testing.T) {
+	store := &memoryStore{endpoints: []Endpoint{{ID: "first"}, {ID: "second"}}}
+	handler := NewHandler(store, "test-token")
+	got := endpointRequest(handler, "GET", "/endpoints?limit=1&offset=1", "", "test-token")
+	if got.Code != 200 {
+		t.Fatalf("status = %d; body = %s", got.Code, got.Body)
+	}
+	var items []Endpoint
+	if err := json.Unmarshal(got.Body.Bytes(), &items); err != nil || len(items) != 1 || items[0].ID != "second" {
+		t.Fatalf("items = %+v; err = %v", items, err)
+	}
+	for _, path := range []string{"/endpoints?limit=0", "/endpoints?limit=101", "/endpoints?offset=-1", "/endpoints?offset=abc"} {
+		if response := endpointRequest(handler, "GET", path, "", "test-token"); response.Code != 400 {
+			t.Errorf("%s: status = %d", path, response.Code)
+		}
+	}
 }
 
 func (s *memoryStore) Get(_ context.Context, id string) (Endpoint, error) {

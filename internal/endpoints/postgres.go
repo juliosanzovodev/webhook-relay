@@ -44,9 +44,19 @@ SELECT e.id::text, e.url, e.created_at,
 FROM endpoints e
 LEFT JOIN endpoint_subscriptions s ON s.endpoint_id = e.id`
 
-func (s PostgresStore) List(ctx context.Context) ([]Endpoint, error) {
-	rows, err := s.Pool.Query(ctx, endpointSelect+`
-GROUP BY e.id ORDER BY e.created_at DESC, e.id DESC`)
+func (s PostgresStore) List(ctx context.Context, limit, offset int) ([]Endpoint, error) {
+	rows, err := s.Pool.Query(ctx, `
+WITH page AS (
+    SELECT id, url, created_at FROM endpoints
+    ORDER BY created_at DESC, id DESC
+    LIMIT $1 OFFSET $2
+)
+SELECT e.id::text, e.url, e.created_at,
+       COALESCE(array_agg(s.event_type ORDER BY s.event_type) FILTER (WHERE s.event_type IS NOT NULL), ARRAY[]::varchar[])
+FROM page e
+LEFT JOIN endpoint_subscriptions s ON s.endpoint_id = e.id
+GROUP BY e.id, e.url, e.created_at
+ORDER BY e.created_at DESC, e.id DESC`, limit, offset)
 	if err != nil {
 		return nil, err
 	}

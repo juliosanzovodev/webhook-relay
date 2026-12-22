@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/juliosanzovodev/webhook-relay/internal/events"
@@ -29,7 +30,7 @@ type Endpoint struct {
 
 type Store interface {
 	Create(ctx context.Context, url string, types []string) (Endpoint, error)
-	List(ctx context.Context) ([]Endpoint, error)
+	List(ctx context.Context, limit, offset int) ([]Endpoint, error)
 	Get(ctx context.Context, id string) (Endpoint, error)
 }
 
@@ -82,7 +83,24 @@ func Register(mux *http.ServeMux, store Store, token string) {
 			httpapi.WriteError(w, 401, "unauthorized")
 			return
 		}
-		endpoints, err := store.List(r.Context())
+		limit, offset := 20, 0
+		if raw := r.URL.Query().Get("limit"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed < 1 || parsed > 100 {
+				httpapi.WriteError(w, 400, "limit must be between 1 and 100")
+				return
+			}
+			limit = parsed
+		}
+		if raw := r.URL.Query().Get("offset"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed < 0 {
+				httpapi.WriteError(w, 400, "offset must be non-negative")
+				return
+			}
+			offset = parsed
+		}
+		endpoints, err := store.List(r.Context(), limit, offset)
 		if err != nil {
 			httpapi.WriteError(w, 500, "could not list endpoints")
 			return

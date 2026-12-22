@@ -111,7 +111,7 @@ curl -i http://127.0.0.1:8080/endpoints \
   -d '{"url":"https://example.com/webhooks","event_types":["pedido.criado","pedido.cancelado"]}'
 ```
 
-A resposta `201 Created` contém o ID do destino. Consulte todos com `GET /endpoints` ou um destino com `GET /endpoints/{id}`. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
+A resposta `201 Created` contém o ID do destino. Consulte um destino com `GET /endpoints/{id}`. Para listar, use `GET /endpoints?limit=20&offset=0`; a resposta é um array, ordenado dos mais recentes para os mais antigos. O limite padrão é 20 e o máximo é 100. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
 
 O cadastro **não envia requisições**. A proteção contra endereços internos e mudanças de DNS deverá ser feita na etapa de entrega, antes de cada conexão.
 

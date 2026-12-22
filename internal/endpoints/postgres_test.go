@@ -38,7 +38,7 @@ func TestPostgresEndpointRoundTrip(t *testing.T) {
 	if err != nil || got.URL != created.URL || len(got.EventTypes) != 2 {
 		t.Fatalf("got = %+v; err = %v", got, err)
 	}
-	listed, err := store.List(ctx)
+	listed, err := store.List(ctx, 100, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
