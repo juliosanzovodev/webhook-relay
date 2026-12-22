@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS events (
+    id VARCHAR(128) PRIMARY KEY,
+    type VARCHAR(128) NOT NULL,
+    data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

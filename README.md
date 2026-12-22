@@ -2,13 +2,13 @@
 
 > Publique eventos uma vez. Entregue a cada destino com visibilidade sobre o que aconteceu.
 
-![Status: em planejamento](https://img.shields.io/badge/status-em%20planejamento-8A63D2?style=for-the-badge)
-![Go: planejado](https://img.shields.io/badge/Go-planejado-00ADD8?style=for-the-badge&logo=go&logoColor=white)
-![PostgreSQL: planejado](https://img.shields.io/badge/PostgreSQL-planejado-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Status: em desenvolvimento](https://img.shields.io/badge/status-em%20desenvolvimento-8A63D2?style=for-the-badge)
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 
 **Webhook Relay** é um projeto de plataforma para distribuição confiável de webhooks. A ideia é receber eventos de uma aplicação, armazená-los e entregá-los aos endpoints inscritos, com tentativas automáticas, histórico e ferramentas para investigar falhas.
 
-> **Estado atual:** este repositório está no início. O README descreve a visão e o plano do produto; API, worker e painel ainda não foram implementados.
+> **Estado atual:** a API já publica e consulta eventos no PostgreSQL. Cadastro de destinos, worker de entregas e painel ainda não foram implementados.
 
 ## Prévia do fluxo
 
@@ -36,9 +36,52 @@ Enviar um `POST` para outra aplicação é simples. Manter essa integração fun
 - **Segurança:** cada entrega poderá ser assinada para que o destinatário valide sua origem.
 - **Diagnóstico:** o histórico mostrará o resultado de cada tentativa.
 
-## Exemplo de uso planejado
+## Execute localmente
 
-Uma aplicação publicaria um evento como este:
+Requisito: Docker com Docker Compose. A API fica disponível somente em `127.0.0.1:8080`.
+
+```bash
+printf 'API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+docker compose up -d --build api
+```
+
+O arquivo `.env` contém o token local e está no `.gitignore`. O PostgreSQL cria a tabela inicial ao criar o volume pela primeira vez.
+
+## Publique e consulte um evento
+
+Carregue o token no terminal e publique um evento:
+
+```bash
+set -a
+. ./.env
+set +a
+
+curl -i http://127.0.0.1:8080/events \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"evt_123","type":"pedido.criado","data":{"pedido_id":"ped_456","total":89.90}}'
+```
+
+A primeira publicação retorna `201 Created`. Para consultar:
+
+```bash
+curl -i http://127.0.0.1:8080/events/evt_123 \
+  -H "Authorization: Bearer $API_TOKEN"
+```
+
+O `GET` retorna `200 OK` com `id`, `type`, `data` e `created_at`. Publicar novamente o mesmo ID e conteúdo retorna `200 OK`, sem criar outro evento. O mesmo ID com conteúdo diferente retorna `409 Conflict`. Dados inválidos retornam `400`, ausência de token válido retorna `401` e evento inexistente retorna `404`.
+
+Para rodar os testes, incluindo a integração com PostgreSQL:
+
+```bash
+docker compose --profile test run --rm test
+```
+
+Para parar os serviços, use `docker compose down`. O volume do banco permanece para a próxima execução.
+
+## Contrato HTTP atual
+
+Uma aplicação pode publicar um evento como este:
 
 ```http
 POST /events
@@ -55,7 +98,7 @@ Authorization: Bearer <token>
 }
 ```
 
-O formato acima **ilustra a intenção da API** e poderá mudar durante a implementação. A entrega ao destino incluirá um identificador estável do evento para permitir que o consumidor trate duplicações.
+O campo `data` precisa ser um objeto JSON. Os campos `id` e `type` são obrigatórios. A entrega aos destinos ainda não existe; quando for implementada, incluirá o identificador estável do evento para permitir que o consumidor trate duplicações.
 
 ## Princípios de entrega
 
@@ -68,8 +111,8 @@ O formato acima **ilustra a intenção da API** e poderá mudar durante a implem
 
 | Componente | Responsabilidade |
 | --- | --- |
-| API em Go | Receber eventos e gerenciar endpoints e entregas |
-| PostgreSQL | Guardar eventos, inscrições, entregas e tentativas |
+| API em Go | Receber e consultar eventos; futuramente, gerenciar endpoints e entregas |
+| PostgreSQL | Guardar eventos; futuramente, inscrições, entregas e tentativas |
 | Worker em Go | Buscar entregas pendentes, enviar requisições e reagendar falhas |
 | Painel web | Consultar histórico, investigar erros e solicitar reenvios |
 
@@ -77,8 +120,9 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 
 ## Roadmap
 
-- [ ] **Fundação:** estrutura do projeto, configuração local, migrações e documentação de execução.
-- [ ] **Eventos:** endpoint de publicação com validação, autenticação e proteção contra publicação duplicada.
+- [x] **Fundação inicial:** estrutura do projeto, Docker Compose, esquema inicial e documentação de execução.
+- [x] **Eventos:** publicação e consulta com validação, token local e proteção contra publicação duplicada.
+- [ ] **Evolução do banco:** migrações versionadas para futuras alterações do esquema.
 - [ ] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
 - [ ] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
 - [ ] **Segurança:** assinatura HMAC, gestão de segredos e restrições para URLs de destino.
@@ -88,7 +132,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 
 ## Acompanhe o desenvolvimento
 
-O projeto está sendo construído em etapas. O primeiro marco funcional será **publicar e consultar eventos persistidos no PostgreSQL**; depois virá a entrega HTTP aos destinos.
+O primeiro marco funcional, **publicar e consultar eventos persistidos no PostgreSQL**, já está implementado. O próximo passo é cadastrar destinos e suas inscrições; depois virá a entrega HTTP.
 
 Ideias, relatos de casos de uso e contribuições são bem-vindos por meio das [issues](https://github.com/juliosanzovodev/webhook-relay/issues).
 
