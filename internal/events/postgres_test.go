@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -72,5 +75,41 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	}
 	if _, err := store.Get(ctx, id+"_missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing err = %v", err)
+	}
+}
+
+func TestInvalidJSONNumberReturnsBadRequest(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	handler := NewHandler(PostgresStore{Pool: pool}, "test-token")
+	request := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(`{"id":"evt_invalid_number","type":"pedido.criado","data":{"n":1e1000000}}`))
+	request.Header.Set("Authorization", "Bearer test-token")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d; body = %s", response.Code, response.Body)
+	}
+
+	id := fmt.Sprintf("evt_test_numeric_%d", time.Now().UnixNano())
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM events WHERE id = $1`, id) }()
+	if _, err := pool.Exec(ctx, `INSERT INTO events (id, type, data) VALUES ($1, 'pedido.criado', '{}'::jsonb)`, id); err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(fmt.Sprintf(`{"id":%q,"type":"pedido.criado","data":{"n":1e1000000}}`, id)))
+	request.Header.Set("Authorization", "Bearer test-token")
+	request.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate status = %d; body = %s", response.Code, response.Body)
 	}
 }

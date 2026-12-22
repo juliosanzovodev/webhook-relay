@@ -33,6 +33,8 @@ func main() {
 		Addr:              ":8080",
 		Handler:           events.NewHandler(events.PostgresStore{Pool: pool}, token),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
 	}
 	go func() {
 		log.Println("API listening on :8080")

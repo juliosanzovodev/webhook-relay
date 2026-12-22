@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -15,6 +16,10 @@ func (s PostgresStore) Publish(ctx context.Context, event Event) (bool, error) {
 		`INSERT INTO events (id, type, data) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
 		event.ID, event.Type, event.Data)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "22003" {
+			return false, ErrInvalidData
+		}
 		return false, err
 	}
 	if result.RowsAffected() == 1 {

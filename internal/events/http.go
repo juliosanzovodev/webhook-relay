@@ -14,10 +14,11 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("event not found")
-	ErrConflict = errors.New("event id already used with different content")
-	validID     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
-	validType   = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,127}$`)
+	ErrNotFound    = errors.New("event not found")
+	ErrConflict    = errors.New("event id already used with different content")
+	ErrInvalidData = errors.New("event data is invalid for storage")
+	validID        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+	validType      = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,127}$`)
 )
 
 type Event struct {
@@ -48,8 +49,8 @@ func NewHandler(store Store, token string) http.Handler {
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		var input struct {
-			ID string `json:"id"`
-			Type string `json:"type"`
+			ID   string          `json:"id"`
+			Type string          `json:"type"`
 			Data json.RawMessage `json:"data"`
 		}
 		if err := decoder.Decode(&input); err != nil {
@@ -68,6 +69,10 @@ func NewHandler(store Store, token string) http.Handler {
 		created, err := store.Publish(r.Context(), event)
 		if errors.Is(err, ErrConflict) {
 			writeError(w, 409, "event id already used with different content")
+			return
+		}
+		if errors.Is(err, ErrInvalidData) {
+			writeError(w, 400, "event data is invalid")
 			return
 		}
 		if err != nil {
@@ -112,7 +117,9 @@ func NewHandler(store Store, token string) http.Handler {
 
 func authorized(r *http.Request, token string) bool {
 	header := r.Header.Get("Authorization")
-	if !strings.HasPrefix(header, "Bearer ") { return false }
+	if !strings.HasPrefix(header, "Bearer ") {
+		return false
+	}
 	provided := strings.TrimPrefix(header, "Bearer ")
 	return token != "" && provided != "" && subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
 }

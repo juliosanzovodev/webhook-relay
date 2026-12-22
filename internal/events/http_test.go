@@ -121,7 +121,9 @@ func TestValidationAndAuthentication(t *testing.T) {
 	rawToken.Header.Set("Authorization", "test-token")
 	rawResponse := httptest.NewRecorder()
 	handler.ServeHTTP(rawResponse, rawToken)
-	if rawResponse.Code != 401 { t.Fatalf("raw token status = %d", rawResponse.Code) }
+	if rawResponse.Code != 401 {
+		t.Fatalf("raw token status = %d", rawResponse.Code)
+	}
 	if got := request(handler, "GET", "/events/missing", "", "test-token"); got.Code != 404 {
 		t.Fatalf("not found status = %d", got.Code)
 	}
