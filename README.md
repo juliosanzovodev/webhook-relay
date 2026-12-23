@@ -112,7 +112,7 @@ curl -i http://127.0.0.1:8080/endpoints \
   -d '{"url":"https://example.com/webhooks","event_types":["pedido.criado","pedido.cancelado"]}'
 ```
 
-A resposta `201 Created` contém o ID do destino e um `signing_secret` exibido **somente nessa resposta**. Guarde o segredo para validar os webhooks recebidos; consultas posteriores não o retornam. Consulte um destino com `GET /endpoints/{id}`. Para listar, use `GET /endpoints?limit=20&offset=0`; a resposta é um array, ordenado dos mais recentes para os mais antigos. O limite padrão é 20 e o máximo é 100. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
+A resposta `201 Created` contém o ID do destino e um `signing_secret` exibido **somente nessa resposta**. Guarde o segredo para validar os webhooks recebidos; consultas posteriores não o retornam. Destinos criados antes desta etapa receberam um segredo na migração: use `POST /endpoints/{id}/rotate-secret` para gerar e receber um novo segredo. A rotação invalida imediatamente o anterior. Consulte um destino com `GET /endpoints/{id}`. Para listar, use `GET /endpoints?limit=20&offset=0`; a resposta é um array, ordenado dos mais recentes para os mais antigos. O limite padrão é 20 e o máximo é 100. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
 
 O cadastro não envia requisições. O worker resolve o destino a cada tentativa, rejeita endereços não públicos, fixa o IP validado na conexão, valida o certificado TLS e não segue redirecionamentos nem usa proxies de ambiente. Por isso, uma URL como `https://localhost` pode ser cadastrada, mas sua entrega será recusada.
 
@@ -148,7 +148,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 - [x] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
 - [x] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
 - [x] **Segurança inicial:** assinatura HMAC, segredo por destino e bloqueio de IPs não públicos no envio.
-- [ ] **Gestão de segredos:** rotação e recuperação operacional dos segredos de assinatura.
+- [x] **Gestão inicial de segredos:** rotação autenticada por destino.
 - [ ] **Operação:** consulta de entregas, reenvio manual, logs e métricas.
 - [ ] **Interface:** painel simples para acompanhar eventos e falhas.
 - [ ] **Publicação:** testes dos fluxos críticos, CI e guia de deploy.

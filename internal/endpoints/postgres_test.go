@@ -41,6 +41,10 @@ func TestPostgresEndpointRoundTrip(t *testing.T) {
 	if got.SigningSecret != "" {
 		t.Fatal("GET exposed signing secret")
 	}
+	newSecret, err := store.RotateSecret(ctx, created.ID)
+	if err != nil || len(newSecret) != 64 || newSecret == created.SigningSecret {
+		t.Fatalf("rotation failed: len=%d err=%v", len(newSecret), err)
+	}
 	listed, err := store.List(ctx, 100, 0)
 	if err != nil {
 		t.Fatal(err)

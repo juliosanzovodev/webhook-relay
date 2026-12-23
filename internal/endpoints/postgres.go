@@ -82,3 +82,14 @@ WHERE e.id = $1::uuid GROUP BY e.id`, id,
 	}
 	return endpoint, err
 }
+
+func (s PostgresStore) RotateSecret(ctx context.Context, id string) (string, error) {
+	var secret string
+	err := s.Pool.QueryRow(ctx, `UPDATE endpoints SET signing_secret =
+replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')
+WHERE id = $1::uuid RETURNING signing_secret`, id).Scan(&secret)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return secret, err
+}

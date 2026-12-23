@@ -41,12 +41,23 @@ var ErrNotFound = errors.New("delivery not found")
 type Store struct{ Pool *pgxpool.Pool }
 
 func (s Store) Claim(ctx context.Context) (Job, bool, error) {
+	if _, err := s.Pool.Exec(ctx, `
+WITH expired AS (
+    UPDATE deliveries SET status = 'failed', locked_until = NULL
+    WHERE status = 'processing' AND attempts >= 5 AND locked_until <= now()
+    RETURNING id, attempts
+)
+INSERT INTO delivery_attempts (delivery_id, attempt_number, error)
+SELECT id, attempts, 'worker stopped before recording the result' FROM expired
+ON CONFLICT (delivery_id, attempt_number) DO NOTHING`); err != nil {
+		return Job{}, false, err
+	}
 	var job Job
 	err := s.Pool.QueryRow(ctx, `
 WITH candidate AS (
     SELECT id FROM deliveries
-    WHERE (status = 'pending' AND next_attempt_at <= now())
-       OR (status = 'processing' AND locked_until <= now())
+    WHERE attempts < 5 AND ((status = 'pending' AND next_attempt_at <= now())
+       OR (status = 'processing' AND locked_until <= now()))
     ORDER BY next_attempt_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1
 ), claimed AS (

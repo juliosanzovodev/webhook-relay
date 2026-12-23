@@ -33,6 +33,7 @@ type Store interface {
 	Create(ctx context.Context, url string, types []string) (Endpoint, error)
 	List(ctx context.Context, limit, offset int) ([]Endpoint, error)
 	Get(ctx context.Context, id string) (Endpoint, error)
+	RotateSecret(ctx context.Context, id string) (string, error)
 }
 
 func NewHandler(store Store, token string) http.Handler {
@@ -131,6 +132,27 @@ func Register(mux *http.ServeMux, store Store, token string) {
 			return
 		}
 		httpapi.WriteJSON(w, 200, endpoint)
+	})
+	mux.HandleFunc("POST /endpoints/{id}/rotate-secret", func(w http.ResponseWriter, r *http.Request) {
+		if !httpapi.Authorized(r, token) {
+			httpapi.WriteError(w, 401, "unauthorized")
+			return
+		}
+		id := r.PathValue("id")
+		if !validUUID.MatchString(id) {
+			httpapi.WriteError(w, 400, "invalid endpoint id")
+			return
+		}
+		secret, err := store.RotateSecret(r.Context(), id)
+		if errors.Is(err, ErrNotFound) {
+			httpapi.WriteError(w, 404, "endpoint not found")
+			return
+		}
+		if err != nil {
+			httpapi.WriteError(w, 500, "could not rotate signing secret")
+			return
+		}
+		httpapi.WriteJSON(w, 200, map[string]string{"signing_secret": secret})
 	})
 }
 

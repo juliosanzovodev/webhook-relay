@@ -70,6 +70,18 @@ func (s *memoryStore) Get(_ context.Context, id string) (Endpoint, error) {
 	return Endpoint{}, ErrNotFound
 }
 
+func (s *memoryStore) RotateSecret(_ context.Context, id string) (string, error) {
+	if s.err != nil {
+		return "", s.err
+	}
+	for _, endpoint := range s.endpoints {
+		if endpoint.ID == id {
+			return "new-secret", nil
+		}
+	}
+	return "", ErrNotFound
+}
+
 func endpointRequest(handler http.Handler, method, path, body, token string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -146,5 +158,17 @@ func TestEndpointAuthenticationAndErrors(t *testing.T) {
 	errorHandler := NewHandler(&memoryStore{err: errors.New("db down")}, "test-token")
 	if got := endpointRequest(errorHandler, "GET", "/endpoints", "", "test-token"); got.Code != 500 {
 		t.Fatalf("store error status = %d", got.Code)
+	}
+}
+
+func TestRotateSecretRequiresAuthentication(t *testing.T) {
+	handler := NewHandler(&memoryStore{endpoints: []Endpoint{{ID: testID}}}, "test-token")
+	path := "/endpoints/" + testID + "/rotate-secret"
+	if got := endpointRequest(handler, "POST", path, "", "bad-token"); got.Code != 401 {
+		t.Fatalf("unauthorized status = %d", got.Code)
+	}
+	got := endpointRequest(handler, "POST", path, "", "test-token")
+	if got.Code != 200 || !strings.Contains(got.Body.String(), "new-secret") {
+		t.Fatalf("rotate status = %d; body = %s", got.Code, got.Body)
 	}
 }

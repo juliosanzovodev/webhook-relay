@@ -155,3 +155,28 @@ func TestRetryStopsAfterFiveAttempts(t *testing.T) {
 		}
 	}
 }
+
+func TestExpiredFifthAttemptIsNotSentAgain(t *testing.T) {
+	ctx := context.Background()
+	pool := isolatedPool(t)
+	var endpointID, deliveryID string
+	if err := pool.QueryRow(ctx, `INSERT INTO endpoints (id, url) VALUES (gen_random_uuid(), 'https://example.com') RETURNING id::text`).Scan(&endpointID); err != nil {
+		t.Fatal(err)
+	}
+	eventID := fmt.Sprintf("evt_crash_%d", time.Now().UnixNano())
+	if _, err := pool.Exec(ctx, `INSERT INTO events (id, type, data) VALUES ($1, 'crash.test', '{}'::jsonb)`, eventID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO deliveries (event_id, endpoint_id, status, attempts, locked_until)
+VALUES ($1, $2, 'processing', 5, now() - interval '1 second') RETURNING id::text`, eventID, endpointID).Scan(&deliveryID); err != nil {
+		t.Fatal(err)
+	}
+	store := Store{Pool: pool}
+	if job, ok, err := store.Claim(ctx); err != nil || ok {
+		t.Fatalf("claimed expired fifth attempt: job=%+v ok=%t err=%v", job, ok, err)
+	}
+	delivery, attempts, err := store.Get(ctx, deliveryID)
+	if err != nil || delivery.Status != "failed" || delivery.Attempts != 5 || len(attempts) != 1 || attempts[0].Number != 5 {
+		t.Fatalf("delivery=%+v attempts=%+v err=%v", delivery, attempts, err)
+	}
+}
