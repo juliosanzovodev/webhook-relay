@@ -8,7 +8,7 @@
 
 **Webhook Relay** é um projeto de plataforma para distribuição confiável de webhooks. A ideia é receber eventos de uma aplicação, armazená-los e entregá-los aos endpoints inscritos, com tentativas automáticas, histórico e ferramentas para investigar falhas.
 
-> **Estado atual:** a API publica e consulta eventos e permite cadastrar destinos com inscrições por tipo. O worker de entregas e o painel ainda não foram implementados.
+> **Estado atual:** a API publica eventos, cadastra destinos e consulta entregas. O worker envia webhooks com tentativas automáticas. O painel e o reenvio manual ainda não foram implementados.
 
 ## Prévia do fluxo
 
@@ -43,6 +43,7 @@ Requisito: Docker com Docker Compose. A API fica disponível somente em `127.0.0
 ```bash
 printf 'API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
 docker compose up -d --build api
+docker compose up -d --build worker
 ```
 
 O arquivo `.env` contém o token local e está no `.gitignore`. A API aplica migrações versionadas ao iniciar, tanto em um banco novo quanto no volume já criado anteriormente.
@@ -111,9 +112,15 @@ curl -i http://127.0.0.1:8080/endpoints \
   -d '{"url":"https://example.com/webhooks","event_types":["pedido.criado","pedido.cancelado"]}'
 ```
 
-A resposta `201 Created` contém o ID do destino. Consulte um destino com `GET /endpoints/{id}`. Para listar, use `GET /endpoints?limit=20&offset=0`; a resposta é um array, ordenado dos mais recentes para os mais antigos. O limite padrão é 20 e o máximo é 100. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
+A resposta `201 Created` contém o ID do destino e um `signing_secret` exibido **somente nessa resposta**. Guarde o segredo para validar os webhooks recebidos; consultas posteriores não o retornam. Consulte um destino com `GET /endpoints/{id}`. Para listar, use `GET /endpoints?limit=20&offset=0`; a resposta é um array, ordenado dos mais recentes para os mais antigos. O limite padrão é 20 e o máximo é 100. A lista de tipos deve ter entre 1 e 32 valores únicos, com o mesmo formato aceito na publicação de eventos. A URL precisa usar HTTPS, sem credenciais ou fragmento.
 
-O cadastro **não envia requisições**. A proteção contra endereços internos e mudanças de DNS deverá ser feita na etapa de entrega, antes de cada conexão.
+O cadastro não envia requisições. O worker resolve o destino a cada tentativa, rejeita endereços não públicos, fixa o IP validado na conexão, valida o certificado TLS e não segue redirecionamentos nem usa proxies de ambiente. Por isso, uma URL como `https://localhost` pode ser cadastrada, mas sua entrega será recusada.
+
+## Entregas
+
+Ao criar um evento, a API cria uma entrega para cada destino inscrito no tipo, na mesma transação. Consulte a fila com `GET /deliveries?limit=20&offset=0` e o histórico de uma entrega com `GET /deliveries/{id}`. Ambas as rotas exigem o token da API. A primeira tentativa começa assim que o worker encontra a entrega. Respostas HTTP `2xx` concluem a entrega; erros de rede, timeout e outros códigos são tentados novamente após 2, 4, 8 e 16 segundos, até o máximo de cinco tentativas. Depois, a entrega fica como `failed`.
+
+O corpo enviado contém `id`, `type` e `data`. Os cabeçalhos `X-Webhook-Event-ID` e `X-Webhook-Delivery-ID` identificam o evento e a entrega. `X-Webhook-Timestamp` traz o horário Unix em segundos, e `X-Webhook-Signature` contém `sha256=<hex HMAC-SHA256>`. Para verificar, calcule HMAC-SHA256 com o `signing_secret` sobre os bytes `timestamp + "." + corpo HTTP bruto`; compare em tempo constante e rejeite timestamps antigos. O consumidor deve deduplicar pelo ID do evento, pois um timeout ou queda pode causar nova entrega mesmo após ele ter processado a primeira.
 
 ## Princípios de entrega
 
@@ -128,7 +135,7 @@ O cadastro **não envia requisições**. A proteção contra endereços internos
 | --- | --- |
 | API em Go | Receber e consultar eventos; cadastrar e consultar destinos |
 | PostgreSQL | Guardar eventos, destinos e inscrições; futuramente, entregas e tentativas |
-| Worker em Go | Buscar entregas pendentes, enviar requisições e reagendar falhas |
+| Worker em Go | Reservar entregas, enviar requisições HTTPS e reagendar falhas |
 | Painel web | Consultar histórico, investigar erros e solicitar reenvios |
 
 A primeira versão deve rodar localmente com Docker Compose. As escolhas de infraestrutura poderão evoluir conforme o projeto ganhar uso e requisitos concretos.
@@ -139,15 +146,16 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 - [x] **Eventos:** publicação e consulta com validação, token local e proteção contra publicação duplicada.
 - [x] **Evolução do banco:** migrações versionadas aplicadas na inicialização.
 - [x] **Destinos:** cadastro de endpoints e inscrição por tipo de evento.
-- [ ] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
-- [ ] **Segurança:** assinatura HMAC, gestão de segredos e restrições para URLs de destino.
+- [x] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
+- [x] **Segurança inicial:** assinatura HMAC, segredo por destino e bloqueio de IPs não públicos no envio.
+- [ ] **Gestão de segredos:** rotação e recuperação operacional dos segredos de assinatura.
 - [ ] **Operação:** consulta de entregas, reenvio manual, logs e métricas.
 - [ ] **Interface:** painel simples para acompanhar eventos e falhas.
 - [ ] **Publicação:** testes dos fluxos críticos, CI e guia de deploy.
 
 ## Acompanhe o desenvolvimento
 
-Publicação de eventos e cadastro de destinos já estão implementados. O próximo passo é criar o worker que realiza as entregas HTTP.
+Publicação, cadastro e entrega automática estão implementados. Os próximos passos são reenvio manual, pausa de destino e painel de operação.
 
 Ideias, relatos de casos de uso e contribuições são bem-vindos por meio das [issues](https://github.com/juliosanzovodev/webhook-relay/issues).
 
