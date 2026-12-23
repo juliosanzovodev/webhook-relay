@@ -99,7 +99,7 @@ Authorization: Bearer <token>
 }
 ```
 
-O campo `data` precisa ser um objeto JSON. Os campos `id` e `type` são obrigatórios. A entrega aos destinos ainda não existe; quando for implementada, incluirá o identificador estável do evento para permitir que o consumidor trate duplicações.
+O campo `data` precisa ser um objeto JSON. Os campos `id` e `type` são obrigatórios. As entregas aos destinos incluem o identificador estável do evento para permitir que o consumidor trate duplicações.
 
 ## Cadastre um destino
 
@@ -125,7 +125,7 @@ O corpo enviado contém `id`, `type` e `data`. Os cabeçalhos `X-Webhook-Event-I
 ## Princípios de entrega
 
 - **Pelo menos uma vez:** novas tentativas podem produzir entregas repetidas. O consumidor deve processar o ID do evento de forma idempotente.
-- **Falhas visíveis:** cada tentativa terá status, horário e motivo da falha quando disponível.
+- **Falhas visíveis:** cada tentativa registra status, horário e motivo da falha quando disponível.
 - **Sem promessa de ordem:** consumidores não devem depender da ordem em que eventos distintos chegam.
 - **Isolamento entre destinos:** a falha de um endpoint não deve impedir entregas a outros.
 
@@ -134,7 +134,7 @@ O corpo enviado contém `id`, `type` e `data`. Os cabeçalhos `X-Webhook-Event-I
 | Componente | Responsabilidade |
 | --- | --- |
 | API em Go | Receber e consultar eventos; cadastrar e consultar destinos |
-| PostgreSQL | Guardar eventos, destinos e inscrições; futuramente, entregas e tentativas |
+| PostgreSQL | Guardar eventos, destinos, inscrições, entregas e tentativas |
 | Worker em Go | Reservar entregas, enviar requisições HTTPS e reagendar falhas |
 | Painel web | Consultar histórico, investigar erros e solicitar reenvios |
 
@@ -149,7 +149,7 @@ A primeira versão deve rodar localmente com Docker Compose. As escolhas de infr
 - [x] **Entregas:** worker, timeout, tentativas automáticas e limite de reenvios.
 - [x] **Segurança inicial:** assinatura HMAC, segredo por destino e bloqueio de IPs não públicos no envio.
 - [x] **Gestão inicial de segredos:** rotação autenticada por destino.
-- [ ] **Operação:** consulta de entregas, reenvio manual, logs e métricas.
+- [ ] **Operação:** reenvio manual, logs e métricas.
 - [ ] **Interface:** painel simples para acompanhar eventos e falhas.
 - [ ] **Publicação:** testes dos fluxos críticos, CI e guia de deploy.
 
