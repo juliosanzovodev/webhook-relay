@@ -19,8 +19,8 @@ func (s PostgresStore) Create(ctx context.Context, url string, types []string) (
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	endpoint := Endpoint{URL: url, EventTypes: append([]string(nil), types...)}
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO endpoints (id, url) VALUES (gen_random_uuid(), $1) RETURNING id::text, created_at`, url,
-	).Scan(&endpoint.ID, &endpoint.CreatedAt); err != nil {
+		`INSERT INTO endpoints (id, url) VALUES (gen_random_uuid(), $1) RETURNING id::text, created_at, signing_secret`, url,
+	).Scan(&endpoint.ID, &endpoint.CreatedAt, &endpoint.SigningSecret); err != nil {
 		return Endpoint{}, err
 	}
 	for _, eventType := range types {

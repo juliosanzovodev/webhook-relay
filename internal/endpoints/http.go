@@ -22,10 +22,11 @@ var (
 )
 
 type Endpoint struct {
-	ID         string    `json:"id"`
-	URL        string    `json:"url"`
-	EventTypes []string  `json:"event_types"`
-	CreatedAt  time.Time `json:"created_at,omitempty"`
+	ID            string    `json:"id"`
+	URL           string    `json:"url"`
+	EventTypes    []string  `json:"event_types"`
+	SigningSecret string    `json:"signing_secret,omitempty"`
+	CreatedAt     time.Time `json:"created_at,omitempty"`
 }
 
 type Store interface {

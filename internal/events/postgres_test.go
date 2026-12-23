@@ -37,7 +37,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	store := PostgresStore{Pool: pool}
 	id := fmt.Sprintf("evt_test_%d", time.Now().UnixNano())
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM events WHERE id = $1`, id) }()
-	event := Event{ID: id, Type: "pedido.criado", Data: json.RawMessage(`{"a":1,"b":2}`)}
+	event := Event{ID: id, Type: "teste.integracao", Data: json.RawMessage(`{"a":1,"b":2}`)}
 	const callers = 8
 	var wg sync.WaitGroup
 	results := make(chan bool, callers)
@@ -141,10 +141,10 @@ func TestPublishCreatesDeliveriesOnlyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM endpoints WHERE id = $1`, id) }()
-	if _, err := pool.Exec(ctx, `INSERT INTO endpoint_subscriptions (endpoint_id, event_type) VALUES ($1, 'pedido.criado')`, id); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO endpoint_subscriptions (endpoint_id, event_type) VALUES ($1, 'teste.fila')`, id); err != nil {
 		t.Fatal(err)
 	}
-	event := Event{ID: fmt.Sprintf("evt_queue_%d", time.Now().UnixNano()), Type: "pedido.criado", Data: json.RawMessage(`{}`)}
+	event := Event{ID: fmt.Sprintf("evt_queue_%d", time.Now().UnixNano()), Type: "teste.fila", Data: json.RawMessage(`{}`)}
 	defer func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM deliveries WHERE event_id = $1`, event.ID)
 		_, _ = pool.Exec(ctx, `DELETE FROM events WHERE id = $1`, event.ID)

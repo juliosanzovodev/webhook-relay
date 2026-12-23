@@ -24,6 +24,15 @@ services:
       db:
         condition: service_healthy
 
+  worker:
+    build: .
+    entrypoint: ["/webhook-worker"]
+    environment:
+      DATABASE_URL: postgres://webhook_relay:local_dev_only@db:5432/webhook_relay?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
   test:
     image: golang:1.27.4
     working_dir: /src

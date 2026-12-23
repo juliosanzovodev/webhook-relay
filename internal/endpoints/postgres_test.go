@@ -31,12 +31,15 @@ func TestPostgresEndpointRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM endpoints WHERE id = $1`, created.ID) }()
-	if created.ID == "" || created.CreatedAt.IsZero() {
+	if created.ID == "" || created.CreatedAt.IsZero() || len(created.SigningSecret) != 64 {
 		t.Fatalf("created = %+v", created)
 	}
 	got, err := store.Get(ctx, created.ID)
 	if err != nil || got.URL != created.URL || len(got.EventTypes) != 2 {
 		t.Fatalf("got = %+v; err = %v", got, err)
+	}
+	if got.SigningSecret != "" {
+		t.Fatal("GET exposed signing secret")
 	}
 	listed, err := store.List(ctx, 100, 0)
 	if err != nil {

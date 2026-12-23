@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/juliosanzovodev/webhook-relay/internal/deliveries"
 	"github.com/juliosanzovodev/webhook-relay/internal/endpoints"
 	"github.com/juliosanzovodev/webhook-relay/internal/events"
 	"github.com/juliosanzovodev/webhook-relay/internal/migrations"
@@ -37,6 +38,7 @@ func main() {
 	mux := http.NewServeMux()
 	events.Register(mux, events.PostgresStore{Pool: pool}, token)
 	endpoints.Register(mux, endpoints.PostgresStore{Pool: pool}, token)
+	deliveries.Register(mux, deliveries.Store{Pool: pool}, token)
 	server := &http.Server{
 		Addr:              ":8080",
 		Handler:           mux,
