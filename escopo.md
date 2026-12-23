@@ -1,23 +1,27 @@
-# Escopo da etapa 2
+# Escopo da etapa 3
 
 ## Objetivo
 
-Permitir cadastrar e consultar destinos de webhook com inscrições por tipo de evento. Esta etapa apenas armazena a configuração; a entrega HTTP dos eventos será implementada depois.
+Entregar por HTTP os eventos publicados aos destinos inscritos, com fila persistida, tentativas automáticas e histórico consultável.
 
 ## Comportamento esperado
 
-- Aplicar migrações versionadas tanto em um banco novo quanto no volume PostgreSQL já criado pela etapa 1, preservando os eventos existentes.
-- Cadastrar um destino com URL HTTPS e uma lista não vazia de tipos de evento, sem duplicações.
-- Consultar destinos cadastrados e seus tipos inscritos.
-- Exigir o token da API nas novas rotas e rejeitar entradas inválidas sem gravar configurações parciais.
+- Ao criar um evento, criar uma entrega para cada destino inscrito no tipo, na mesma transação.
+- Repetir a publicação do mesmo ID não cria entregas duplicadas.
+- Workers concorrentes não processam a mesma entrega simultaneamente; leases expirados podem ser recuperados.
+- Registrar cada tentativa; respostas 2xx concluem, e falhas são reagendadas com limite de tentativas.
+- Enviar ID estável e assinatura HMAC para o consumidor validar origem e deduplicar.
+- Bloquear endereços não públicos no momento da conexão e não seguir redirecionamentos.
+- Consultar entregas e tentativas pela API autenticada.
 
 ## Fora do escopo
 
-- Enviar requisições aos destinos, assinar webhooks, reenviar falhas ou mostrar um painel.
-- Resolver DNS ou conectar à URL informada. A verificação contra SSRF deverá acontecer também no momento do envio futuro.
+- Interface web, reenvio manual, pausa de destino e múltiplas organizações.
+- Garantia de ordem ou de entrega exatamente uma vez. O contrato é pelo menos uma vez.
 
 ## Riscos prioritários
 
-- O esquema antigo foi carregado por `/docker-entrypoint-initdb.d`, que não executa novamente em volumes existentes.
-- URLs são entrada não confiável; a validação de cadastro não substitui a proteção durante a entrega.
-- A criação do destino e de suas inscrições precisa ser atômica.
+- Perder entregas entre a gravação do evento e a fila.
+- Reentregar após queda do worker ou resposta HTTP perdida.
+- SSRF, mudança de DNS, redirecionamentos e segredos em logs.
+- Corrida entre workers e efeitos colaterais duplicados no consumidor.

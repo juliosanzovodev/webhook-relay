@@ -120,3 +120,47 @@ func TestInvalidJSONNumberReturnsBadRequest(t *testing.T) {
 		t.Fatalf("duplicate status = %d; body = %s", response.Code, response.Body)
 	}
 }
+
+func TestPublishCreatesDeliveriesOnlyOnce(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := migrations.Run(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	endpointID := fmt.Sprintf("%d", time.Now().UnixNano())
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO endpoints (id, url) VALUES (gen_random_uuid(), 'https://example.com/' || $1) RETURNING id::text`, endpointID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM endpoints WHERE id = $1`, id) }()
+	if _, err := pool.Exec(ctx, `INSERT INTO endpoint_subscriptions (endpoint_id, event_type) VALUES ($1, 'pedido.criado')`, id); err != nil {
+		t.Fatal(err)
+	}
+	event := Event{ID: fmt.Sprintf("evt_queue_%d", time.Now().UnixNano()), Type: "pedido.criado", Data: json.RawMessage(`{}`)}
+	defer func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM deliveries WHERE event_id = $1`, event.ID)
+		_, _ = pool.Exec(ctx, `DELETE FROM events WHERE id = $1`, event.ID)
+	}()
+	store := PostgresStore{Pool: pool}
+	for i := range 2 {
+		created, err := store.Publish(ctx, event)
+		if err != nil || created != (i == 0) {
+			t.Fatalf("publish %d: created=%t err=%v", i, created, err)
+		}
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM deliveries WHERE event_id = $1 AND endpoint_id = $2`, event.ID, id).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("deliveries = %d, want 1", count)
+	}
+}
