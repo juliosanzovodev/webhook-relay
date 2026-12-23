@@ -108,7 +108,7 @@ func TestClaimFinishAndLeaseRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	delivery, attempts, err := store.Get(ctx, second.Delivery.ID)
-	if err != nil || delivery.Status != "delivered" || len(attempts) != 1 || attempts[0].Number != 2 {
+	if err != nil || delivery.Status != "delivered" || len(attempts) != 2 || attempts[0].Number != 1 || attempts[1].Number != 2 || attempts[0].Error == "" {
 		t.Fatalf("delivery=%+v attempts=%+v err=%v", delivery, attempts, err)
 	}
 }

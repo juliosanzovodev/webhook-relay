@@ -49,37 +49,58 @@ WITH expired AS (
 )
 INSERT INTO delivery_attempts (delivery_id, attempt_number, error)
 SELECT id, attempts, 'worker stopped before recording the result' FROM expired
-ON CONFLICT (delivery_id, attempt_number) DO NOTHING`); err != nil {
+ON CONFLICT (delivery_id, attempt_number) DO UPDATE
+SET error = 'worker stopped before recording the result', finished_at = now()`); err != nil {
 		return Job{}, false, err
 	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return Job{}, false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	var job Job
-	err := s.Pool.QueryRow(ctx, `
-WITH candidate AS (
-    SELECT id FROM deliveries
+	var previousStatus string
+	var previousAttempts int
+	err = tx.QueryRow(ctx, `
+    SELECT id::text, status, attempts FROM deliveries
     WHERE attempts < 5 AND ((status = 'pending' AND next_attempt_at <= now())
        OR (status = 'processing' AND locked_until <= now()))
     ORDER BY next_attempt_at, id
-    FOR UPDATE SKIP LOCKED LIMIT 1
-), claimed AS (
-    UPDATE deliveries d SET status = 'processing', attempts = attempts + 1,
-           locked_until = now() + interval '30 seconds'
-    FROM candidate c WHERE d.id = c.id
-    RETURNING d.id, d.event_id, d.endpoint_id, d.status, d.attempts,
-              d.next_attempt_at, d.created_at, d.delivered_at
-)
-SELECT c.id::text, c.event_id, c.endpoint_id::text, c.status, c.attempts,
-       c.next_attempt_at, c.created_at, c.delivered_at,
-       e.type, e.data, p.url, p.signing_secret
-FROM claimed c JOIN events e ON e.id = c.event_id
-JOIN endpoints p ON p.id = c.endpoint_id`).Scan(
-		&job.Delivery.ID, &job.Delivery.EventID, &job.Delivery.EndpointID,
-		&job.Delivery.Status, &job.Delivery.Attempts, &job.Delivery.NextAttemptAt,
-		&job.Delivery.CreatedAt, &job.Delivery.DeliveredAt,
-		&job.EventType, &job.EventData, &job.URL, &job.Secret)
+	FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&job.Delivery.ID, &previousStatus, &previousAttempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, false, nil
 	}
 	if err != nil {
+		return Job{}, false, err
+	}
+	if previousStatus == "processing" {
+		if _, err := tx.Exec(ctx, `INSERT INTO delivery_attempts (delivery_id, attempt_number, error)
+VALUES ($1, $2, 'worker stopped before recording the result')
+ON CONFLICT (delivery_id, attempt_number) DO UPDATE
+SET error = 'worker stopped before recording the result', finished_at = now()`, job.Delivery.ID, previousAttempts); err != nil {
+			return Job{}, false, err
+		}
+	}
+	err = tx.QueryRow(ctx, `UPDATE deliveries SET status = 'processing', attempts = attempts + 1,
+locked_until = now() + interval '30 seconds' WHERE id = $1
+RETURNING event_id, endpoint_id::text, status, attempts, next_attempt_at, created_at, delivered_at`, job.Delivery.ID).Scan(
+		&job.Delivery.EventID, &job.Delivery.EndpointID, &job.Delivery.Status,
+		&job.Delivery.Attempts, &job.Delivery.NextAttemptAt, &job.Delivery.CreatedAt, &job.Delivery.DeliveredAt)
+	if err != nil {
+		return Job{}, false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO delivery_attempts (delivery_id, attempt_number, error)
+VALUES ($1, $2, 'attempt in progress')`, job.Delivery.ID, job.Delivery.Attempts); err != nil {
+		return Job{}, false, err
+	}
+	err = tx.QueryRow(ctx, `SELECT e.type, e.data, p.url, p.signing_secret
+FROM events e JOIN deliveries d ON d.event_id = e.id
+JOIN endpoints p ON p.id = d.endpoint_id WHERE d.id = $1`, job.Delivery.ID).Scan(
+		&job.EventType, &job.EventData, &job.URL, &job.Secret)
+	if err != nil {
+		return Job{}, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return Job{}, false, err
 	}
 	return job, true, nil
@@ -117,8 +138,8 @@ func (s Store) Finish(ctx context.Context, job Job, statusCode *int, sendErr err
 		}
 		message = &summary
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO delivery_attempts (delivery_id, attempt_number, http_status, error)
-VALUES ($1, $2, $3, $4)`, job.Delivery.ID, current, statusCode, message); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE delivery_attempts SET http_status = $3, error = $4, finished_at = now()
+WHERE delivery_id = $1 AND attempt_number = $2`, job.Delivery.ID, current, statusCode, message); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = $2, locked_until = NULL,
