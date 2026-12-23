@@ -1,0 +1,22 @@
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API_TOKEN: ci-test-token
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Executar testes e go vet com PostgreSQL
+        run: docker compose --profile test run --rm test
+      - name: Encerrar serviços
+        if: always()
+        run: docker compose --profile test down --volumes
